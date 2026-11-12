@@ -8,6 +8,9 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      // The editor is loaded with the app so a failed lazy chunk cannot strand
+      // the note in Markdown mode. Keep the complete entry bundle offline too.
+      workbox: { maximumFileSizeToCacheInBytes: 3 * 1024 * 1024 },
       includeAssets: ['favicon.svg', 'apple-touch-icon.png'],
       manifest: {
         id: './',

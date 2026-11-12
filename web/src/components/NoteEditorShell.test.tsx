@@ -1,6 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+const richFailure = vi.hoisted(() => ({ message: null as string | null }));
+
 vi.mock('./MarkdownEditor', () => ({
   MarkdownEditor: ({ initialCursorOffset, onChange, value }: {
     initialCursorOffset?: number | null;
@@ -38,14 +40,14 @@ vi.mock('./RichMarkdownEditor', () => ({
         onActivity();
         if ((event.ctrlKey || event.metaKey) && event.key === 's') onSave();
       }}
-      value={markdown}
+      value={(() => { if (richFailure.message) throw new Error(richFailure.message); return markdown; })()}
     />
   ),
 }));
 
 import { NoteEditorShell } from './NoteEditorShell';
 
-beforeEach(() => localStorage.clear());
+beforeEach(() => { localStorage.clear(); richFailure.message = null; });
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
@@ -147,4 +149,16 @@ describe('NoteEditorShell', () => {
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Source editor' })).not.toBeNull());
     expect(screen.getByRole('textbox', { name: 'Source editor' }).getAttribute('data-cursor')).toBe('3');
   });
+});
+
+it('shows the runtime failure and retries without discarding Markdown edits', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  richFailure.message = 'Temporary editor failure';
+  renderEditor('Keep this content');
+  expect(await screen.findByRole('textbox', { name: 'Source editor' })).toHaveProperty('value', 'Keep this content');
+  expect(screen.getByRole('status').textContent).toContain('Temporary editor failure');
+  richFailure.message = null;
+  fireEvent.click(screen.getByRole('button', { name: 'Retry rich text' }));
+  expect(await screen.findByRole('textbox', { name: 'Rich editor' })).toHaveProperty('value', 'Keep this content');
 });

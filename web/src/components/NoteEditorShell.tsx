@@ -1,4 +1,4 @@
-import { Component, lazy, Suspense, type ErrorInfo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Component, type ErrorInfo, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   areMarkdownBodiesSemanticallyEquivalent,
   checkRichMarkdownCompatibility,
@@ -8,7 +8,7 @@ import {
 import type { VaultNode } from '../types/vault';
 import { MarkdownEditor } from './MarkdownEditor';
 
-const RichMarkdownEditor = lazy(() => import('./RichMarkdownEditor'));
+import RichMarkdownEditor from './RichMarkdownEditor';
 const TOOLBAR_INACTIVITY_DELAY_MS = 10_000;
 export type NoteEditorMode = 'rich' | 'source';
 
@@ -73,11 +73,12 @@ export function NoteEditorShell(props: NoteEditorShellProps) {
 
   return (
     <div className={`note-editor-shell${controlsVisible ? ' controls-visible' : ''}`}>
-      {fallbackMessage && <div className="editor-mode-notice editor-mode-fallback" role="status">{fallbackMessage}</div>}
+      {fallbackMessage && <div className="editor-mode-notice editor-mode-fallback" role="status">{fallbackMessage}
+        {runtimeError && <button type="button" onClick={() => setRuntimeError(null)}>Retry rich text</button>}
+      </div>}
 
       {effectiveMode === 'rich' && compatibility.compatible ? (
-        <RichEditorErrorBoundary onError={() => setRuntimeError('Rich text editing could not load. Markdown mode is being used.')}>
-          <Suspense fallback={<div className="editor-loading" role="status">Loading rich text editor…</div>}>
+        <RichEditorErrorBoundary onError={(error) => setRuntimeError(`Rich text editing failed: ${error.message}. Markdown mode is being used.`)}>
             <RichMarkdownEditor
               blockMovementDisabled={props.blockMovementDisabled}
               markdown={compatibility.envelope.bodySource}
@@ -106,7 +107,6 @@ export function NoteEditorShell(props: NoteEditorShellProps) {
               recentNotes={props.recentNotes}
               spellCheck={isToolbarVisible}
             />
-          </Suspense>
         </RichEditorErrorBoundary>
       ) : (
         <MarkdownEditor {...props} />
@@ -115,7 +115,7 @@ export function NoteEditorShell(props: NoteEditorShellProps) {
   );
 }
 
-class RichEditorErrorBoundary extends Component<{ children: ReactNode; onError: () => void }, { failed: boolean }> {
+class RichEditorErrorBoundary extends Component<{ children: ReactNode; onError: (error: Error) => void }, { failed: boolean }> {
   state = { failed: false };
 
   static getDerivedStateFromError() {
@@ -124,7 +124,7 @@ class RichEditorErrorBoundary extends Component<{ children: ReactNode; onError: 
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.warn('Rich text editor failed; falling back to Markdown mode.', error, info);
-    this.props.onError();
+    this.props.onError(error);
   }
 
   render() {
