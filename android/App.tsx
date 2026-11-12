@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Appearance, AppState, BackHandler, FlatList, Image as NativeImage, Keyboard, Linking, Modal, Pressable, SafeAreaView, StatusBar, StyleSheet, Text, TextInput, useColorScheme, View } from 'react-native';
-import { ChevronDown, ChevronLeft, ChevronRight, EllipsisVertical, FileCode2, FilePlus2, FileText, Folder, FolderOpen, FolderPlus, Image as ImageIcon, MoreHorizontal, RefreshCw, Save, Search, Settings, X } from 'lucide-react-native';
+import { Pencil, Trash2, ChevronDown, ChevronLeft, ChevronRight, EllipsisVertical, FileCode2, FilePlus2, FileText, Folder, FolderOpen, FolderPlus, Image as ImageIcon, MoreHorizontal, RefreshCw, Save, Search, Settings, X } from 'lucide-react-native';
 import { SvgUri } from 'react-native-svg';
 import EditorSurface from './EditorSurface';
-import { createFolder, createImage, createNote, listVault, listVaultFolder, openLocalWeeklyNote, overwritePendingNote, readImageData, readLocalWeeklyTemplate, readNote, readNoteIconCache, readThemePreference, readVaultFavourites, readVaultListCache, reconnectCurrentVault, restoreVault, saveNote, splitFrontmatter, subscribeDriveStatus, syncPendingWrites, useCloudNote, writeNoteIconCache, writeThemePreference, writeVaultListCache, type LocalFolder, type LocalImage, type LocalNote, type LocalVaultItem, type ThemePreference } from './driveVault';
+import { renameNote, deleteNote, createFolder, createImage, createNote, listVault, listVaultFolder, openLocalWeeklyNote, overwritePendingNote, readImageData, readLocalWeeklyTemplate, readNote, readNoteIconCache, readThemePreference, readVaultFavourites, readVaultListCache, reconnectCurrentVault, restoreVault, saveNote, splitFrontmatter, subscribeDriveStatus, syncPendingWrites, useCloudNote, writeNoteIconCache, writeThemePreference, writeVaultListCache, type LocalFolder, type LocalImage, type LocalNote, type LocalVaultItem, type ThemePreference } from './driveVault';
 import DriveVaultPicker from './DriveVaultPicker';
 import * as Network from 'expo-network';
 import { createVaultReconnectCoordinator } from './vaultReconnect';
@@ -54,6 +54,8 @@ export default function App() {
   const [createParent, setCreateParent] = useState<LocalFolder | null>(null);
   const [createKind, setCreateKind] = useState<'note' | 'folder'>('note');
   const [createVisible, setCreateVisible] = useState(false);
+  const [renameVisible, setRenameVisible] = useState(false);
+  const [renameName, setRenameName] = useState('');
   const [searchVisible, setSearchVisible] = useState(false);
   const [settingsVisible, setSettingsVisible] = useState(false);
   const [themePreference, setThemePreference] = useState<ThemePreference>('system');
@@ -381,6 +383,49 @@ export default function App() {
     if (result === 'changing') setError('The note kept changing while it was being saved. Please try again.');
     return result === 'saved';
   }, [save]);
+
+  const changeNote = useCallback(async (action: 'rename' | 'delete', name = '') => {
+    const note = activeRef.current;
+    const noteSession = activeSessionRef.current;
+    if (!note || resolvingCloudRef.current) return;
+    if (action === 'rename' && !await saveLatestDraft()) return;
+    if (savePromiseRef.current) await savePromiseRef.current;
+    if (resolvingCloudRef.current || activeRef.current?.entry.uri !== note.entry.uri || activeSessionRef.current !== noteSession) return;
+    resolvingCloudRef.current = true; setResolvingCloud(true);
+    savingRef.current = true; setSaving(true);
+    Keyboard.dismiss();
+    const task = (async () => {
+      try {
+        if (action === 'rename') {
+          const entry = await renameNote(note.entry, name);
+          setItems((previous) => previous.map((item) => item.uri === entry.uri ? entry : item));
+          setNoteIcons((previous) => ({ ...previous, [entry.path]: previous[note.entry.path] ?? null }));
+          if (activeSessionRef.current === noteSession) {
+            const next = { ...activeRef.current!, entry };
+            activeRef.current = next; setActive(next);
+            setEditorNote((previous) => previous ? { ...previous, entry } : previous);
+            setRenameVisible(false);
+          }
+        } else {
+          await deleteNote(note.entry.uri);
+          setItems((previous) => previous.filter((item) => item.uri !== note.entry.uri));
+          if (activeSessionRef.current === noteSession) {
+            activeSessionRef.current += 1;
+            activeRef.current = null; setActive(null); setEditorNote(null);
+            draftRef.current = ''; originalRef.current = ''; setDirty(false);
+          }
+        }
+        setError(null);
+        return true;
+      } catch (cause) { setError(String(cause)); return false; }
+      finally {
+        resolvingCloudRef.current = false; setResolvingCloud(false);
+        savingRef.current = false; setSaving(false); savePromiseRef.current = null;
+      }
+    })();
+    savePromiseRef.current = task;
+    await task;
+  }, [saveLatestDraft]);
 
   const reconnectDrive = useCallback(async () => {
     setSettingsVisible(false); setNoteMenuVisible(false);
@@ -955,9 +1000,34 @@ export default function App() {
           </Pressable>
         </Pressable>
       </Modal>
+      <Modal visible={renameVisible} transparent animationType="fade" onRequestClose={() => { if (!saving) setRenameVisible(false); }}>
+        <View style={styles.modalBackdrop}><View style={styles.modalPanel}>
+          <Text style={styles.modalTitle}>Rename note</Text>
+          <TextInput accessibilityLabel="Note name" autoFocus value={renameName} onChangeText={setRenameName}
+            editable={!saving} style={[styles.input, styles.modalInput]} onSubmitEditing={() => { if (renameName.trim()) void changeNote('rename', renameName); }} />
+          <View style={styles.modalActions}>
+            <Pressable disabled={saving} onPress={() => setRenameVisible(false)} style={styles.secondaryButton}><Text style={styles.secondaryButtonText}>Cancel</Text></Pressable>
+            <Pressable disabled={saving || !renameName.trim()} onPress={() => { void changeNote('rename', renameName); }} style={styles.primaryButton}><Text style={styles.primaryText}>Rename</Text></Pressable>
+          </View>
+          {error && <Text style={{ color: palette.error }}>{error}</Text>}
+        </View></View>
+      </Modal>
       <Modal visible={noteMenuVisible} transparent animationType="fade" onRequestClose={() => setNoteMenuVisible(false)}>
         <Pressable style={styles.modalBackdrop} onPress={() => setNoteMenuVisible(false)}>
           <Pressable style={styles.settingsPanel} onPress={(event) => event.stopPropagation()}>
+            <Pressable style={styles.menuItem} disabled={!active || saving} onPress={() => {
+              if (!active) return;
+              setNoteMenuVisible(false); setRenameName(active.entry.name.replace(/\.md$/i, '')); setRenameVisible(true);
+            }}><Pencil size={19} color={palette.textStrong} /><Text style={styles.menuItemText}>Rename note</Text></Pressable>
+            <Pressable style={styles.menuItem} disabled={!active || saving} onPress={() => {
+              if (!active) return;
+              const uri = active.entry.uri;
+              setNoteMenuVisible(false);
+              Alert.alert('Delete note?', 'Permanently delete this note from Google Drive, including any local unsaved edits? This cannot be undone.', [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Delete', style: 'destructive', onPress: () => { if (activeRef.current?.entry.uri === uri) void changeNote('delete'); } },
+              ]);
+            }}><Trash2 size={19} color={palette.error} /><Text style={styles.menuItemText}>Delete note</Text></Pressable>
             <Pressable style={styles.menuItem} onPress={() => { void reconnectDrive(); }}><RefreshCw size={19} color={palette.textStrong} /><Text style={styles.menuItemText}>Reconnect Google Drive</Text></Pressable>
             {active && noteSyncErrors[active.entry.uri]?.includes('changed on Google Drive') && <Pressable style={styles.menuItem} disabled={saving} onPress={() => {
               setNoteMenuVisible(false);

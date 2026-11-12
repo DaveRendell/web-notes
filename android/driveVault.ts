@@ -1,4 +1,4 @@
-import { createDriveFolder, createDriveMarkdownFile, findDriveChildByName, getDriveFileText, GoogleDriveError, listDriveChildren, updateDriveFileText } from '../web/src/lib/googleDrive';
+import { renameDriveFile, deleteDriveFile, createDriveFolder, createDriveMarkdownFile, findDriveChildByName, getDriveFileText, GoogleDriveError, listDriveChildren, updateDriveFileText } from '../web/src/lib/googleDrive';
 import { getNewNoteContent } from '../web/src/lib/noteDefaults';
 import type { DriveFile } from '../web/src/types/drive';
 import { connectDrive, restoreDriveUser, withDriveToken } from './driveAuth';
@@ -323,6 +323,36 @@ export async function createNote(parent: string, path: string, name: string): Pr
   await mobileCache.put(`body:${item.uri}`, { content: getNewNoteContent(name), modifiedTime: file.modifiedTime });
   return item;
 }
+export async function renameNote(note: LocalNote, name: string): Promise<LocalNote> {
+  return exclusively(async () => {
+    await assertAccount(note.uri); validateName(name);
+    const root = rootFor(note.uri);
+    versions.set(note.uri, (versions.get(note.uri) ?? 0) + 1);
+    const file = await withVaultToken(note.uri, (token) => renameDriveFile(token, parseDriveUri(note.uri).fileId, name.trim()));
+    const renamed = driveItem(file, parseDriveUri(root), note.parentPath) as LocalNote;
+    // Renaming does not change the body, but Drive may have changed it since
+    // our cached copy. Force validation rather than falsely confirming it.
+    const body = await mobileCache.get(`body:${note.uri}`, validBody);
+    if (body) await mobileCache.put(`body:${note.uri}`, { content: body.content });
+    await writeVaultListCache(root, (trees.get(root) ?? []).map((item) => item.uri === note.uri ? renamed : item), treeCompleteness.get(root) ?? false);
+    return renamed;
+  });
+}
+
+export async function deleteNote(uri: string): Promise<void> {
+  return exclusively(async () => {
+    await assertAccount(uri);
+    const root = rootFor(uri);
+    const queue = await queueFor(root);
+    versions.set(uri, (versions.get(uri) ?? 0) + 1);
+    await withVaultToken(uri, (token) => deleteDriveFile(token, parseDriveUri(uri).fileId));
+    await mobileCache.putRequired(`writes:${root}`, queue.filter((write) => write.uri !== uri));
+    await mobileCache.delete(`body:${uri}`);
+    await writeVaultListCache(root, (trees.get(root) ?? []).filter((item) => item.uri !== uri), treeCompleteness.get(root) ?? false);
+    setNoteError(uri);
+  });
+}
+
 export async function createFolder(parent: string, path: string, name: string): Promise<LocalFolder> {
   await assertAccount(parent); validateName(name);
   return await rememberCreated(parent, path, await withVaultToken(parent, (token) => createDriveFolder(token, parseDriveUri(parent).fileId, name))) as LocalFolder;

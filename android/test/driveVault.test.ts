@@ -4,7 +4,7 @@ const mocks = vi.hoisted(() => ({
   storage: new Map<string, unknown>(),
   user: 'google-user',
   children: vi.fn(), text: vi.fn(), update: vi.fn(),
-  createNote: vi.fn(), createFolder: vi.fn(), find: vi.fn(),
+  rename: vi.fn(), remove: vi.fn(), createNote: vi.fn(), createFolder: vi.fn(), find: vi.fn(),
 }));
 vi.mock('../mobileCache', () => ({ mobileCache: {
   get: async (key: string, validate: (value: unknown) => boolean) => { const value = mocks.storage.get(key); return validate(value) ? value : null; },
@@ -21,6 +21,8 @@ vi.mock('../driveAuth', () => ({
 vi.mock('../mobilePreferences', () => ({}));
 vi.mock('../../web/src/lib/googleDrive', async (original) => ({
   ...await original<typeof import('../../web/src/lib/googleDrive')>(),
+  renameDriveFile: mocks.rename,
+  deleteDriveFile: mocks.remove,
   listDriveChildren: mocks.children,
   getDriveFileText: mocks.text,
   updateDriveFileText: mocks.update,
@@ -29,7 +31,7 @@ vi.mock('../../web/src/lib/googleDrive', async (original) => ({
   findDriveChildByName: mocks.find,
 }));
 
-import { createFolder, createNote, listVault, openLocalWeeklyNote, overwritePendingNote, readNote, readVaultFavourites, readVaultListCache, restoreVault, saveNote, selectDriveVault, subscribeDriveStatus, syncPendingWrites, useCloudNote, writeVaultListCache } from '../driveVault';
+import { renameNote, deleteNote, createFolder, createNote, listVault, openLocalWeeklyNote, overwritePendingNote, readNote, readVaultFavourites, readVaultListCache, restoreVault, saveNote, selectDriveVault, subscribeDriveStatus, syncPendingWrites, useCloudNote, writeVaultListCache } from '../driveVault';
 import { bodyMatches, driveItem, driveUri, parseDriveUri, queueWrite } from '../driveVaultCore';
 
 const account = { accountId: 'account', googleUserId: 'google-user' };
@@ -354,5 +356,37 @@ describe('Drive cache pure helpers', () => {
   });
   it('retains the remote baseline when queueing subsequent edits', () => {
     expect(queueWrite([{ uri, original: 'remote', content: 'one' }], { uri, original: 'one', content: 'two' })).toEqual([{ uri, original: 'remote', content: 'two' }]);
+  });
+});
+
+describe('note rename and deletion', () => {
+  it('renames without changing the body or queued edits and updates the cached path', async () => {
+    await writeVaultListCache(root, [item], true);
+    mocks.storage.set(`body:${uri}`, { content: 'draft', modifiedTime: 'v1' });
+    const pending = [{ uri, original: 'original', content: 'draft' }];
+    mocks.storage.set(`writes:${root}`, pending);
+    mocks.rename.mockResolvedValue({ ...file, name: 'Renamed.md', modifiedTime: 'v2' });
+    const renamed = await renameNote(item as import('../localVaultCore').LocalNote, 'Renamed');
+    expect(renamed.path).toBe('Renamed.md');
+    expect(mocks.storage.get(`body:${uri}`)).toEqual({ content: 'draft' });
+    expect(mocks.storage.get(`writes:${root}`)).toEqual(pending);
+    expect((await readVaultListCache(root))?.items[0].name).toBe('Renamed.md');
+  });
+  it('removes the cached note and its queued edits only after successful deletion', async () => {
+    await writeVaultListCache(root, [item], true);
+    mocks.storage.set(`body:${uri}`, { content: 'draft' });
+    const pending = [{ uri, original: 'original', content: 'draft' }];
+    mocks.storage.set(`writes:${root}`, pending);
+    mocks.remove.mockRejectedValueOnce(new Error('Offline'));
+    await expect(deleteNote(uri)).rejects.toThrow('Offline');
+    expect(mocks.storage.get(`writes:${root}`)).toEqual(pending);
+    expect(mocks.storage.has(`body:${uri}`)).toBe(true);
+    mocks.remove.mockResolvedValueOnce(undefined);
+    await deleteNote(uri);
+    expect(mocks.storage.get(`writes:${root}`)).toEqual([]);
+    expect(mocks.storage.has(`body:${uri}`)).toBe(false);
+    expect((await readVaultListCache(root))?.items).toEqual([]);
+    await syncPendingWrites(root);
+    expect(mocks.update).not.toHaveBeenCalled();
   });
 });
