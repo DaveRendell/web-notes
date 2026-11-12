@@ -439,3 +439,14 @@ for (const width of [320, 390]) {
     await page.screenshot({ path: testInfo.outputPath('dark.png') });
   });
 }
+
+test('three typed hyphens immediately create a horizontal rule', async ({ page }) => {
+  await page.goto('/#/note/Welcome.md');
+  await page.locator('.rich-markdown-content p').click();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('---');
+  await expect(page.locator('.rich-markdown-content hr')).toHaveCount(1);
+  await page.keyboard.type('After rule');
+  await expect(page.locator('.rich-markdown-content p').last()).toHaveText('After rule');
+});

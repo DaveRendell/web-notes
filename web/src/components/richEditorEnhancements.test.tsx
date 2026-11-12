@@ -6,13 +6,14 @@ import {
   type MDXEditorMethods,
   addComposerChild$,
   headingsPlugin,
+  thematicBreakPlugin,
   linkPlugin,
   listsPlugin,
   realmPlugin,
 } from '@mdxeditor/editor';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { $createListNode, $createListItemNode } from '@lexical/list';
-import { $createParagraphNode, $getRoot, $getSelection, $isRangeSelection, $isElementNode, $isTextNode, INSERT_PARAGRAPH_COMMAND, PASTE_COMMAND, type LexicalEditor } from 'lexical';
+import { $createParagraphNode, $getRoot, $getSelection, $isRangeSelection, $isElementNode, $isTextNode, CONTROLLED_TEXT_INSERTION_COMMAND, INSERT_PARAGRAPH_COMMAND, PASTE_COMMAND, type LexicalEditor } from 'lexical';
 import {
   emojiTrigger,
   richEditorEnhancementsPlugin,
@@ -372,4 +373,21 @@ it.each(['**Bold**', '*Italic*', '- **Bold**', '- [x] **Bold**'])('resets typing
   expect(ref.current?.getMarkdown()).toContain(markdown.replace(/^- /, '* '));
   expect(ref.current?.getMarkdown()).not.toMatch(/\*Plain\*/);
   expect(ref.current?.getMarkdown()).toContain('Plain');
+});
+
+it('turns the third typed hyphen into a rule, without converting hyphens within text', async () => {
+  const ref = createRef<MDXEditorMethods>();
+  const { container } = render(<MDXEditor ref={ref} markdown="--" plugins={[thematicBreakPlugin(), richEditorEnhancementsPlugin({ notes: [], recentNotes: [] }), captureEditorPlugin()]} />);
+  await act(async () => lexicalEditor.update(() => {
+    $getRoot().getAllTextNodes()[0].selectEnd();
+    lexicalEditor.dispatchCommand(CONTROLLED_TEXT_INSERTION_COMMAND, '-');
+  }));
+  expect(container.querySelector('hr')).not.toBeNull();
+  await act(async () => lexicalEditor.update(() => {
+    const selection = $getSelection();
+    if ($isRangeSelection(selection)) selection.insertText('text--');
+    lexicalEditor.dispatchCommand(CONTROLLED_TEXT_INSERTION_COMMAND, '-');
+  }));
+  expect(container.querySelectorAll('hr')).toHaveLength(1);
+  expect(ref.current?.getMarkdown()).toContain('text---');
 });

@@ -1,3 +1,4 @@
+import { $createHorizontalRuleNode, HorizontalRuleNode } from '@lexical/react/LexicalHorizontalRuleNode';
 import { runMenuAction } from './richBlockDrag';
 import {
   Cell,
@@ -50,6 +51,7 @@ import {
   $isRangeSelection,
   $isElementNode,
   COMMAND_PRIORITY_HIGH,
+  $isParagraphNode,
   KEY_DOWN_COMMAND,
   PASTE_COMMAND,
   INSERT_PARAGRAPH_COMMAND,
@@ -136,6 +138,21 @@ export const richEditorEnhancementsPlugin = realmPlugin<RichEditorEnhancementsPa
       [createRootEditorSubscription$]: (editor: LexicalEditor) => {
         const unregisterKey = editor.registerCommand(KEY_DOWN_COMMAND,
           (event: KeyboardEvent) => handleChecklistShortcut(event, editor), COMMAND_PRIORITY_HIGH);
+        const unregisterRule = editor.registerNodeTransform(TextNode, (node) => {
+          // Ordinary browser/IME typing can bypass CONTROLLED_TEXT_INSERTION_COMMAND.
+          // Inspect the updated text instead, only at the active caret in prose.
+          if (editor.isComposing() || !editor.hasNodes([HorizontalRuleNode]) || node.hasFormat('code')) return;
+          const selection = $getSelection();
+          if (!$isRangeSelection(selection) || !selection.isCollapsed() || selection.anchor.key !== node.getKey()
+            || selection.anchor.offset !== 3 || node.getTextContent() !== '---') return;
+          const paragraph = node.getParent();
+          if (!$isParagraphNode(paragraph) || paragraph.getTextContent() !== '---') return;
+          const rule = $createHorizontalRuleNode();
+          paragraph.replace(rule);
+          const next = $createParagraphNode();
+          rule.insertAfter(next);
+          next.selectStart();
+        });
         const unregisterPaste = editor.registerCommand(PASTE_COMMAND, handleLinkPaste, COMMAND_PRIORITY_HIGH);
         let insertingParagraph = false;
         const unregisterPlainText = editor.registerCommand(INSERT_PARAGRAPH_COMMAND, () => {
@@ -176,7 +193,7 @@ export const richEditorEnhancementsPlugin = realmPlugin<RichEditorEnhancementsPa
           if (next) next.setIndent(indent);
           return true;
         }, COMMAND_PRIORITY_HIGH);
-        return () => { unregisterKey(); unregisterPaste(); unregisterPlainText(); unregisterParagraph(); };
+        return () => { unregisterKey(); unregisterRule(); unregisterPaste(); unregisterPlainText(); unregisterParagraph(); };
       },
     });
   },
