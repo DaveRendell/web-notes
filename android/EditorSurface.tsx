@@ -9,6 +9,7 @@ import type { EditorView } from '@codemirror/view';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { richEditorEnhancementsPlugin } from '../web/src/components/richEditorEnhancements';
 import { richBlockBackgroundPlugin } from '../web/src/components/richBlockBackground';
+import { richSelectionToolbarPlugin } from '../web/src/components/richSelectionToolbar';
 import { richBlockTouchDragPlugin } from '../web/src/components/richBlockTouchDrag';
 import { richCalendarPlugin } from '../web/src/components/richCalendar';
 import { RichInsertImageButton } from '../web/src/components/RichInsertImageButton';
@@ -91,7 +92,7 @@ export default function EditorSurface({ fixtureName, markdown, onEvent, onEditor
     tablePlugin(), thematicBreakPlugin(), codeBlockPlugin({ defaultCodeBlockLanguage: '' }),
     codeMirrorPlugin({ codeBlockLanguages: { '': 'Plain text', ts: 'TypeScript' }, autoLoadLanguageSupport: false }),
     richEditorEnhancementsPlugin({ notes: [], recentNotes: [], slashCommandIds: MOBILE_SLASH_COMMAND_IDS }),
-    richBlockBackgroundPlugin(), richCalendarPlugin(), richBlockTouchDragPlugin({ disabled: keyboardVisible || richEditing }), markdownShortcutPlugin(),
+    richSelectionToolbarPlugin(), richBlockBackgroundPlugin(), richCalendarPlugin(), richBlockTouchDragPlugin({ disabled: keyboardVisible || richEditing }), markdownShortcutPlugin(),
     toolbarPlugin({
       toolbarClassName: 'rich-markdown-toolbar',
       toolbarContents: () => <><RichInsertImageButton pasteTarget={shellRef} disabled={!richEditing} /><RichInsertCalendarButton pasteTarget={shellRef} disabled={!richEditing} /></>,
@@ -355,6 +356,11 @@ export default function EditorSurface({ fixtureName, markdown, onEvent, onEditor
         .rich-touch-drag-active, .rich-touch-drag-active * {
           user-select: none !important; -webkit-user-select: none !important;
           -webkit-touch-callout: none; }
+        .rich-selection-toolbar { position: fixed; top: 8px; right: 12px; z-index: 90; display: flex;
+          padding: 4px; border-radius: 9px; background: ${darkMode ? '#222b35' : '#fff'}; box-shadow: 0 2px 12px #0003; }
+        .rich-selection-toolbar button { display: inline-flex; align-items: center; justify-content: center;
+          width: 44px; height: 44px; border: 0; border-radius: 6px; background: transparent; color: inherit; }
+        .rich-selection-toolbar button[aria-pressed="true"] { background: ${darkMode ? '#344353' : '#dfeaf2'}; }
         .rich-touch-menu-backdrop { position: fixed; inset: 0; z-index: 100; background: #0005;
           display: flex; align-items: center; justify-content: center; padding: 16px; }
         .rich-touch-menu { width: min(300px, 100%); max-height: calc(100dvh - 32px); overflow: auto;
