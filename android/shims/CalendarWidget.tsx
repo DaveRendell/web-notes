@@ -1,6 +1,6 @@
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { $getNodeByKey, type NodeKey } from 'lexical';
-import { CalendarDays, Loader2, RefreshCw } from 'lucide-react';
+import { CalendarDays, ExternalLink, Loader2, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { InsertCalendarButton } from '../../web/src/components/InsertCalendarButton';
 import { formatCalendarEventStart } from '../../web/src/lib/calendarEventDisplay';
@@ -35,6 +35,8 @@ export function CalendarWidget({ config, nodeKey }: { config: CalendarWidgetConf
     <header>
       <span className="calendar-widget-title"><CalendarDays size={18} /><strong>{label}</strong></span>
       <span className="calendar-widget-actions">
+        <button type="button" aria-label="Open Google Calendar" title="Open Google Calendar"
+          onClick={() => void openExternal('https://calendar.google.com/calendar/u/0/r').catch((cause) => setError(String(cause)))}><ExternalLink size={16} /></button>
         {hasAccess && <button type="button" aria-label="Refresh calendar events" disabled={loading} onClick={() => void load(true)}><RefreshCw className={loading ? 'spin' : ''} size={16} /></button>}
         <InsertCalendarButton actionLabel="Save" initialConfig={config} label="Edit calendar widget" onInsert={(next) => editor.update(() => {
           const node = $getNodeByKey(nodeKey) as { setConfig?: (value: CalendarWidgetConfig) => void } | null;

@@ -1,6 +1,6 @@
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { $getNodeByKey, type NodeKey } from 'lexical';
-import { CalendarDays, Loader2, RefreshCw } from 'lucide-react';
+import { CalendarDays, ExternalLink, Loader2, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { useCalendar } from '../contexts/CalendarContext';
 import { formatCalendarEventStart } from '../lib/calendarEventDisplay';
@@ -53,6 +53,8 @@ export function CalendarWidget({ config, nodeKey }: { config: CalendarWidgetConf
       <header>
         <span className="calendar-widget-title"><CalendarDays size={18} /><strong>{rangeLabel}</strong></span>
         <span className="calendar-widget-actions">
+          <a href="https://calendar.google.com/calendar/u/0/r" target="_blank" rel="noopener noreferrer"
+            aria-label="Open Google Calendar" title="Open Google Calendar"><ExternalLink size={16} /></a>
           {hasAccess && (
             <button type="button" aria-label="Refresh calendar events" title="Refresh calendar events" disabled={loading} onClick={() => void load(true)}>
               <RefreshCw className={loading ? 'spin' : ''} size={16} />

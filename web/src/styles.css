@@ -3308,3 +3308,6 @@ li.markdown-block > .markdown-block-controls {
 .rich-markdown-content ol > li[data-block-background]:not([role="checkbox"]) {
   --block-marker-highlight-offset: -2rem;
 }
+
+.calendar-widget-actions > a { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 5px; color: inherit; }
+.calendar-widget-actions > a:hover { background: var(--button-hover-bg, #8882); }

@@ -396,7 +396,7 @@ export default function EditorSurface({ fixtureName, markdown, onEvent, onEditor
         .calendar-widget-title { gap: 7px; }
         .calendar-widget-actions { gap: 2px; }
         .calendar-widget button { border: 0; border-radius: 5px; background: transparent; color: #536173; }
-        .calendar-widget-actions button { display: inline-flex; width: 36px; height: 36px; align-items: center; justify-content: center; }
+        .calendar-widget-actions button, .calendar-widget-actions > a { display: inline-flex; width: 36px; height: 36px; align-items: center; justify-content: center; }
         .calendar-widget-message { margin: 0; padding: 16px; color: #647180; }
         .calendar-widget-message button { min-height: 38px; padding: 7px 10px; background: #e5edf3; color: #183f59; }
         .calendar-event-list { margin: 0; padding: 7px 12px; list-style: none; }
