@@ -137,6 +137,24 @@ export const richEditorEnhancementsPlugin = realmPlugin<RichEditorEnhancementsPa
         const unregisterKey = editor.registerCommand(KEY_DOWN_COMMAND,
           (event: KeyboardEvent) => handleChecklistShortcut(event, editor), COMMAND_PRIORITY_HIGH);
         const unregisterPaste = editor.registerCommand(PASTE_COMMAND, handleLinkPaste, COMMAND_PRIORITY_HIGH);
+        let insertingParagraph = false;
+        const unregisterPlainText = editor.registerCommand(INSERT_PARAGRAPH_COMMAND, () => {
+          if (insertingParagraph) return false;
+          insertingParagraph = true;
+          try {
+            // Let list/heading splitting finish before resetting the typing style.
+            // Existing text moved into the new block keeps its own formatting.
+            const handled = editor.dispatchCommand(INSERT_PARAGRAPH_COMMAND, undefined);
+            const next = $getSelection();
+            if (handled && $isRangeSelection(next) && next.isCollapsed()) {
+              next.setFormat(0);
+              next.setStyle('');
+              const block = $findMatchingParent(next.anchor.getNode(), (node) => $isElementNode(node) && !node.isInline());
+              if ($isElementNode(block)) block.setTextFormat(0).setTextStyle('');
+            }
+            return handled;
+          } finally { insertingParagraph = false; }
+        }, COMMAND_PRIORITY_HIGH);
         const unregisterParagraph = editor.registerCommand(INSERT_PARAGRAPH_COMMAND, () => {
           const selection = $getSelection();
           if (!$isRangeSelection(selection)) return false;
@@ -158,7 +176,7 @@ export const richEditorEnhancementsPlugin = realmPlugin<RichEditorEnhancementsPa
           if (next) next.setIndent(indent);
           return true;
         }, COMMAND_PRIORITY_HIGH);
-        return () => { unregisterKey(); unregisterPaste(); unregisterParagraph(); };
+        return () => { unregisterKey(); unregisterPaste(); unregisterPlainText(); unregisterParagraph(); };
       },
     });
   },

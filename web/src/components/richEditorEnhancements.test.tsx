@@ -359,3 +359,17 @@ describe('rich editor enhancements', () => {
     expect(editorRef.current?.getMarkdown()).toContain('Second');
   });
 });
+
+it.each(['**Bold**', '*Italic*', '- **Bold**', '- [x] **Bold**'])('resets typing format after Enter in %s', async (markdown) => {
+  const ref = createRef<MDXEditorMethods>();
+  render(<MDXEditor ref={ref} markdown={markdown} plugins={[headingsPlugin(), listsPlugin(), richEditorEnhancementsPlugin({ notes: [], recentNotes: [] }), captureEditorPlugin()]} />);
+  await act(async () => lexicalEditor.update(() => {
+    $getRoot().getAllTextNodes()[0].selectEnd();
+    lexicalEditor.dispatchCommand(INSERT_PARAGRAPH_COMMAND, undefined);
+    const selection = $getSelection();
+    if ($isRangeSelection(selection)) selection.insertText('Plain');
+  }));
+  expect(ref.current?.getMarkdown()).toContain(markdown.replace(/^- /, '* '));
+  expect(ref.current?.getMarkdown()).not.toMatch(/\*Plain\*/);
+  expect(ref.current?.getMarkdown()).toContain('Plain');
+});
