@@ -17,7 +17,7 @@ import { RichInsertCalendarButton } from '../web/src/components/RichInsertCalend
 import { InsertImageButton } from '../web/src/components/InsertImageButton';
 import { InsertCalendarButton } from '../web/src/components/InsertCalendarButton';
 import { compareMarkdown, type EditorEvent, type EditorFocusEvent, type WriteAttempt } from './diagnostics';
-import { dismissEditorCaret } from './editorFocus';
+import { captureTapCaret, restoreTapCaret, dismissEditorCaret } from './editorFocus';
 import { createSlashCommandCompletionSource, requestCalendarDialog, requestImageDialog } from '../web/src/lib/slashCommands';
 import { MOBILE_BLOCK_BACKGROUND_CSS, MOBILE_BLOCK_BACKGROUND_COLORS, MOBILE_BLOCK_BACKGROUND_DARK_COLORS, MOBILE_SLASH_COMMAND_IDS } from './mobileSlashCommands';
 import type { MobileEditorMode } from './autosave';
@@ -231,23 +231,18 @@ export default function EditorSurface({ fixtureName, markdown, onEvent, onEditor
             if (performance.now() - start.time >= 400 || Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > 10) return;
             const target = event.target;
             if (!(target instanceof Element) || target.closest('a, button, input, textarea, select, [role="button"], .rich-image-placeholder')) return;
+            const dormantRoot = shellRef.current?.querySelector<HTMLElement>('.rich-markdown-content');
+            if (!dormantRoot) return;
+            // Capture the DOM position before focus can scroll or resize the viewport.
+            const range = captureTapCaret(dormantRoot, touch.clientX, touch.clientY);
+            if (!range) return;
+            event.preventDefault(); // Suppress the later synthetic click moving the caret again.
+            const tappedSession = session;
             setRichEditing(true);
-            // Let React make the Lexical root editable before placing the caret.
             window.requestAnimationFrame(() => {
+              if (loadedSession.current !== tappedSession) return;
               const root = shellRef.current?.querySelector<HTMLElement>('.rich-markdown-content[contenteditable="true"]');
-              if (!root) return;
-              root.focus();
-              const caret = document.caretPositionFromPoint?.(touch.clientX, touch.clientY);
-              const range = caret ? document.createRange() : document.caretRangeFromPoint?.(touch.clientX, touch.clientY);
-              if (caret && range) {
-                range.setStart(caret.offsetNode, caret.offset);
-                range.collapse(true);
-              }
-              if (range && root.contains(range.startContainer)) {
-                const selection = window.getSelection();
-                selection?.removeAllRanges();
-                selection?.addRange(range);
-              }
+              if (root) restoreTapCaret(root, range);
             });
           }}
           onTouchCancelCapture={() => { tapStart.current = null; }}
