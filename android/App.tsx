@@ -756,7 +756,7 @@ export default function App() {
     return calendars;
   }, []);
   const openExternal = useCallback(async (url: string) => {
-    if (!/^https:\/\//i.test(url)) throw new Error('Only secure web links can be opened.');
+    if (!/^https?:\/\//i.test(url)) throw new Error('Only web links can be opened.');
     await Linking.openURL(url);
   }, []);
   const openSequenceNote = useCallback(async (note: LocalNote | null) => {

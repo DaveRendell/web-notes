@@ -26,6 +26,7 @@ import { MobileCalendarProvider, type MobileCalendarServices } from './shims/Cal
 import type { CalendarWidgetConfig } from '../web/src/lib/calendarWidget';
 import type { GoogleCalendarEvent, GoogleCalendarListEntry } from '../web/src/lib/googleCalendar';
 import { calendarWidgetInsertion } from '../web/src/lib/calendarWidget';
+import { interceptExternalLinks } from './externalLinks';
 import { afterEditorPaint } from './editorReady';
 
 type Props = {
@@ -145,6 +146,10 @@ export default function EditorSurface({ fixtureName, markdown, onEvent, onEditor
       message,
     });
   }, [fixtureName, onEvent, session]);
+
+  useEffect(() => interceptExternalLinks(document, onOpenExternal,
+    (cause) => emit('error', richRef.current?.getMarkdown() ?? source, `Could not open link: ${String(cause)}`)),
+  [onOpenExternal, emit, source]);
 
   const attemptWrite = useCallback((value: string) => {
     // This fake host has no Drive endpoint. Count calls to the same write
