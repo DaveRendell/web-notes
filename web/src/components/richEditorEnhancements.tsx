@@ -55,6 +55,7 @@ import {
   KEY_DOWN_COMMAND,
   PASTE_COMMAND,
   INSERT_PARAGRAPH_COMMAND,
+  INSERT_LINE_BREAK_COMMAND,
   TextNode,
   type LexicalEditor,
 } from 'lexical';
@@ -155,13 +156,13 @@ export const richEditorEnhancementsPlugin = realmPlugin<RichEditorEnhancementsPa
         });
         const unregisterPaste = editor.registerCommand(PASTE_COMMAND, handleLinkPaste, COMMAND_PRIORITY_HIGH);
         let insertingParagraph = false;
-        const unregisterPlainText = editor.registerCommand(INSERT_PARAGRAPH_COMMAND, () => {
+        const insertWithoutFormatting = (insert: () => boolean) => {
           if (insertingParagraph) return false;
           insertingParagraph = true;
           try {
             // Let list/heading splitting finish before resetting the typing style.
             // Existing text moved into the new block keeps its own formatting.
-            const handled = editor.dispatchCommand(INSERT_PARAGRAPH_COMMAND, undefined);
+            const handled = insert();
             const next = $getSelection();
             if (handled && $isRangeSelection(next) && next.isCollapsed()) {
               next.setFormat(0);
@@ -171,7 +172,11 @@ export const richEditorEnhancementsPlugin = realmPlugin<RichEditorEnhancementsPa
             }
             return handled;
           } finally { insertingParagraph = false; }
-        }, COMMAND_PRIORITY_HIGH);
+        };
+        const unregisterPlainText = editor.registerCommand(INSERT_PARAGRAPH_COMMAND,
+          () => insertWithoutFormatting(() => editor.dispatchCommand(INSERT_PARAGRAPH_COMMAND, undefined)), COMMAND_PRIORITY_HIGH);
+        const unregisterPlainLineBreak = editor.registerCommand(INSERT_LINE_BREAK_COMMAND,
+          (selectStart) => insertWithoutFormatting(() => editor.dispatchCommand(INSERT_LINE_BREAK_COMMAND, selectStart)), COMMAND_PRIORITY_HIGH);
         const unregisterParagraph = editor.registerCommand(INSERT_PARAGRAPH_COMMAND, () => {
           const selection = $getSelection();
           if (!$isRangeSelection(selection)) return false;
@@ -193,7 +198,7 @@ export const richEditorEnhancementsPlugin = realmPlugin<RichEditorEnhancementsPa
           if (next) next.setIndent(indent);
           return true;
         }, COMMAND_PRIORITY_HIGH);
-        return () => { unregisterKey(); unregisterRule(); unregisterPaste(); unregisterPlainText(); unregisterParagraph(); };
+        return () => { unregisterKey(); unregisterRule(); unregisterPaste(); unregisterPlainText(); unregisterPlainLineBreak(); unregisterParagraph(); };
       },
     });
   },

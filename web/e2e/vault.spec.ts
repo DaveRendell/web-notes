@@ -450,3 +450,19 @@ test('three typed hyphens immediately create a horizontal rule', async ({ page }
   await page.keyboard.type('After rule');
   await expect(page.locator('.rich-markdown-content p').last()).toHaveText('After rule');
 });
+
+for (const [label, markdown] of [['bold', '**Text**'], ['italic', '*Text*'], ['code', '`Text`'], ['strikethrough', '~~Text~~']]) {
+  for (const key of ['Enter', 'Shift+Enter']) {
+    test(`${key} clears ${label} for newly typed text`, async ({ page }) => {
+      await page.route('https://www.googleapis.com/drive/v3/files/welcome?*', route => route.fulfill({ contentType: 'text/plain', body: markdown }));
+      await page.goto('/#/note/Welcome.md');
+      const editor = page.locator('.rich-markdown-content');
+      await editor.click();
+      await page.keyboard.press('Control+End');
+      await page.keyboard.press(key);
+      await page.keyboard.type('Plain');
+      await expect(editor).toContainText('Plain');
+      await expect(editor.locator('strong, em, code, del, s').filter({ hasText: 'Plain' })).toHaveCount(0);
+    });
+  }
+}

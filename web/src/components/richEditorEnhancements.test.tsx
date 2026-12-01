@@ -13,7 +13,7 @@ import {
 } from '@mdxeditor/editor';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { $createListNode, $createListItemNode } from '@lexical/list';
-import { $createParagraphNode, $getRoot, $getSelection, $isRangeSelection, $isElementNode, $isTextNode, CONTROLLED_TEXT_INSERTION_COMMAND, INSERT_PARAGRAPH_COMMAND, PASTE_COMMAND, type LexicalEditor } from 'lexical';
+import { $createParagraphNode, $getRoot, $getSelection, $isRangeSelection, $isElementNode, $isTextNode, CONTROLLED_TEXT_INSERTION_COMMAND, INSERT_LINE_BREAK_COMMAND, INSERT_PARAGRAPH_COMMAND, PASTE_COMMAND, type LexicalEditor } from 'lexical';
 import {
   emojiTrigger,
   richEditorEnhancementsPlugin,
@@ -361,7 +361,7 @@ describe('rich editor enhancements', () => {
   });
 });
 
-it.each(['**Bold**', '*Italic*', '- **Bold**', '- [x] **Bold**'])('resets typing format after Enter in %s', async (markdown) => {
+it.each(['**Bold**', '*Italic*', '`Code`', '~~Strike~~', '- **Bold**', '- [x] **Bold**'])('resets typing format after Enter in %s', async (markdown) => {
   const ref = createRef<MDXEditorMethods>();
   render(<MDXEditor ref={ref} markdown={markdown} plugins={[headingsPlugin(), listsPlugin(), richEditorEnhancementsPlugin({ notes: [], recentNotes: [] }), captureEditorPlugin()]} />);
   await act(async () => lexicalEditor.update(() => {
@@ -371,7 +371,7 @@ it.each(['**Bold**', '*Italic*', '- **Bold**', '- [x] **Bold**'])('resets typing
     if ($isRangeSelection(selection)) selection.insertText('Plain');
   }));
   expect(ref.current?.getMarkdown()).toContain(markdown.replace(/^- /, '* '));
-  expect(ref.current?.getMarkdown()).not.toMatch(/\*Plain\*/);
+  expect(ref.current?.getMarkdown()).not.toMatch(/[*`~]Plain[*`~]/);
   expect(ref.current?.getMarkdown()).toContain('Plain');
 });
 
@@ -390,4 +390,16 @@ it('turns the third typed hyphen into a rule, without converting hyphens within 
   }));
   expect(container.querySelectorAll('hr')).toHaveLength(1);
   expect(ref.current?.getMarkdown()).toContain('text---');
+});
+
+it.each(['bold', 'italic', 'code', 'strikethrough'] as const)('clears %s after a soft line break', async (format) => {
+  render(<MDXEditor markdown="Existing" plugins={[richEditorEnhancementsPlugin({ notes: [], recentNotes: [] }), captureEditorPlugin()]} />);
+  await act(async () => lexicalEditor.update(() => {
+    $getRoot().getAllTextNodes()[0].selectEnd();
+    const before = $getSelection();
+    if ($isRangeSelection(before)) before.formatText(format);
+    lexicalEditor.dispatchCommand(INSERT_LINE_BREAK_COMMAND, false);
+    const after = $getSelection();
+    expect($isRangeSelection(after) && after.format).toBe(0);
+  }));
 });
