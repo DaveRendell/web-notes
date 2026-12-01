@@ -159,3 +159,18 @@ describe('vault settings Drive operations', () => {
     expect(init.body).toBe('{}');
   });
 });
+
+it('creates notes and text files when Web Crypto is unavailable (Android Hermes)', async () => {
+  vi.stubGlobal('crypto', undefined);
+  const request = vi.fn().mockImplementation(() => Promise.resolve(Response.json({ id: 'new', name: 'Note.md' })));
+  vi.stubGlobal('fetch', request);
+  await createDriveMarkdownFile('token', 'vault', 'Note');
+  await createDriveTextFile('token', 'vault', '.web-notes.json', '{}');
+  const boundaries = request.mock.calls.map(([, init]) => new Headers(init.headers).get('Content-Type')!.split('boundary=')[1]);
+  expect(new Set(boundaries).size).toBe(2);
+  request.mock.calls.forEach(([, init], index) => {
+    expect(init.body).toContain(`--${boundaries[index]}\r\n`);
+    expect(init.body).toContain(`--${boundaries[index]}--`);
+  });
+  expect(request.mock.calls[0][1].body).toContain('# Note');
+});

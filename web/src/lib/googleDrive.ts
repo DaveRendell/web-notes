@@ -118,10 +118,17 @@ export async function getDriveImage(accessToken: string, fileId: string): Promis
   return response.blob();
 }
 
+let multipartSequence = 0;
+// A MIME delimiter needs uniqueness, not cryptographic secrecy. Hermes does
+// not provide Web Crypto; keep uploads independent of browser-only globals.
+function multipartBoundary() {
+  return `web-notes-${Date.now().toString(36)}-${(++multipartSequence).toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+
 export async function uploadDriveImage(accessToken: string, parentId: string, file: File): Promise<DriveFile> {
   if (!file.type.startsWith('image/')) throw new Error('Choose an image file.');
   if (file.size > 20 * 1024 * 1024) throw new Error('Images must be smaller than 20 MB.');
-  const boundary = `web-notes-${crypto.randomUUID()}`;
+  const boundary = multipartBoundary();
   const body = new Blob([
     `--${boundary}\r\nContent-Type: application/json; charset=utf-8\r\n\r\n`,
     JSON.stringify({ name: file.name, mimeType: file.type, parents: [parentId] }),
@@ -161,7 +168,7 @@ export async function createDriveTextFile(
   content: string,
   mimeType = 'text/plain',
 ): Promise<DriveFile> {
-  const boundary = `web-notes-${crypto.randomUUID()}`;
+  const boundary = multipartBoundary();
   const params = new URLSearchParams({
     uploadType: 'multipart',
     fields: 'id, name, mimeType, parents, modifiedTime, size',
