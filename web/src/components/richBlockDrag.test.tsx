@@ -451,3 +451,21 @@ describe('rich block movement', () => {
   });
 
 });
+
+it('duplicates a checked item and its nested subtree with Ctrl-D', async () => {
+  const { container, editorRef } = renderEditor('- [x] Parent\n  - Child\n- [ ] Sibling');
+  const node = findNode('Parent')!;
+  lexicalEditor.update(() => { if ($isElementNode(node)) node.selectStart(); }, { discrete: true });
+  const event = new KeyboardEvent('keydown', { key: 'd', ctrlKey: true, bubbles: true, cancelable: true });
+  fireEvent(container.querySelector('[contenteditable="true"]')!, event);
+  expect(event.defaultPrevented).toBe(true);
+  await waitFor(() => expect(editorRef.current?.getMarkdown().match(/Parent/g)).toHaveLength(2));
+  expect(editorRef.current?.getMarkdown().match(/Child/g)).toHaveLength(2);
+  expect(editorRef.current?.getMarkdown().match(/\[x\]/g)).toHaveLength(2);
+});
+it('duplicates a paragraph from the block menu', async () => {
+  const { container, editorRef } = renderEditor('First\n\nSecond');
+  await openBlockMenu(container.querySelectorAll('p')[0]);
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Duplicate block' }));
+  await waitFor(() => expect(editorRef.current?.getMarkdown()).toBe('First\n\nFirst\n\nSecond'));
+});

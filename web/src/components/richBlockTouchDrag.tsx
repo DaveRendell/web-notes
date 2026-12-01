@@ -1,8 +1,10 @@
+import { KEY_DOWN_COMMAND, COMMAND_PRIORITY_HIGH, type LexicalEditor } from 'lexical';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
-import { addComposerChild$, Cell, realmPlugin, useCellValue } from '@mdxeditor/editor';
+import { addComposerChild$, createRootEditorSubscription$, Cell, realmPlugin, useCellValue } from '@mdxeditor/editor';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+  handleDuplicateShortcut,
   RichBlockMenuContents,
   runMenuAction,
   canMove,
@@ -28,7 +30,9 @@ const disabled$ = Cell(false);
 // long press succeeds, then uses the same Lexical movement operation as the web UI.
 export const richBlockTouchDragPlugin = realmPlugin<{ disabled?: boolean }>({
   init(realm, params) {
-    realm.pubIn({ [addComposerChild$]: RichBlockTouchDrag, [disabled$]: params?.disabled ?? false });
+    realm.pubIn({ [createRootEditorSubscription$]: (editor: LexicalEditor) => editor.registerCommand(KEY_DOWN_COMMAND,
+      (event: KeyboardEvent) => editor.isEditable() && handleDuplicateShortcut(event, editor), COMMAND_PRIORITY_HIGH),
+      [addComposerChild$]: RichBlockTouchDrag, [disabled$]: params?.disabled ?? false });
   },
   update(realm, params) {
     realm.pub(disabled$, params?.disabled ?? false);

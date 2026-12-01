@@ -3,8 +3,9 @@ import { draggable, dropTargetForElements, monitorForElements } from '@atlaskit/
 import { $createListItemNode, $createListNode, $isListItemNode, $isListNode, type ListItemNode, type ListNode } from '@lexical/list';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import { addComposerChild$, addImportVisitor$, createRootEditorSubscription$, Cell, realmPlugin, useCellValue, type MdastImportVisitor } from '@mdxeditor/editor';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, GripVertical, Trash2 } from 'lucide-react';
+import { Copy, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, GripVertical, Trash2 } from 'lucide-react';
 import {
+  $copyNode,
   $getNodeByKey,
   $createParagraphNode,
   $getState,
@@ -49,6 +50,7 @@ export const richBlockDragPlugin = realmPlugin<{ disabled: boolean }>({
         KEY_DOWN_COMMAND,
         (event: KeyboardEvent) => {
           if (realm.getValue(disabled$) || event.isComposing) return false;
+          if (handleDuplicateShortcut(event, editor)) return true;
           const deleteBlock = event.key === 'Delete' && event.shiftKey
             && !event.ctrlKey && !event.metaKey && !event.altKey;
           const moveBlock = event.altKey && (event.ctrlKey || event.metaKey)
@@ -324,7 +326,7 @@ function RichBlockDrag() {
   const portalHost = rootElement?.closest('.rich-markdown-editor-shell');
   if (!hovered || !portalHost || !rootElement) return null;
 
-  function runAction(action: 'up' | 'down' | 'indent' | 'outdent' | 'delete') {
+  function runAction(action: 'up' | 'down' | 'indent' | 'outdent' | 'delete' | 'duplicate') {
     if (!hoveredKey) return;
     if (action === 'delete') {
       deleteMenuBlock();
@@ -866,13 +868,34 @@ function getActions(editor: LexicalEditor, key: NodeKey, sourceKeys?: NodeKey[])
   });
 }
 
-export function runMenuAction(editor: LexicalEditor, key: NodeKey, action: 'up' | 'down' | 'indent' | 'outdent' | 'delete', sourceKeys?: NodeKey[]) {
+export function runMenuAction(editor: LexicalEditor, key: NodeKey, action: 'up' | 'down' | 'indent' | 'outdent' | 'delete' | 'duplicate', sourceKeys?: NodeKey[]) {
   editor.update(() => {
     const node = $getNodeByKey(key);
     if (!node) return;
     const keys = sourceKeys ?? $selectedBlockKeys(key);
     const selected = keys.map((selectedKey) => $getNodeByKey(selectedKey));
     if (!selected.length || selected.some((block) => !block?.isAttached())) return;
+    if (action === 'duplicate') {
+      const groups = new Map<NodeKey, LexicalNode[]>();
+      for (const block of selected as LexicalNode[]) {
+        const parent = block.getParent();
+        if (!parent) continue;
+        const group = groups.get(parent.getKey()) ?? [];
+        group.push(block, ...($isListItemNode(block) ? getNestedWrappers(block) : []));
+        groups.set(parent.getKey(), group);
+      }
+      let firstCopy: LexicalNode | null = null;
+      for (const originals of groups.values()) {
+        let after = originals.at(-1)!;
+        for (const original of originals) {
+          const copy = copyBlockTree(original);
+          after.insertAfter(copy); after = copy;
+          firstCopy ??= copy;
+        }
+      }
+      if ($isElementNode(firstCopy)) firstCopy.selectStart();
+      return;
+    }
     if (action === 'delete') {
       for (const block of selected as LexicalNode[]) {
         if ($isListItemNode(block)) getNestedWrappers(block).forEach((wrapper) => wrapper.remove());
@@ -926,7 +949,7 @@ function MenuButton({ className = '', disabled, icon, label, onClick, shortcut }
 
 export function RichBlockMenuContents({ editor, blockKey, sourceKeys, disabled = false, onAction, onClose }: {
   editor: LexicalEditor; blockKey: NodeKey; sourceKeys: NodeKey[]; disabled?: boolean;
-  onAction: (action: 'up' | 'down' | 'indent' | 'outdent' | 'delete') => void;
+  onAction: (action: 'up' | 'down' | 'indent' | 'outdent' | 'delete' | 'duplicate') => void;
   onClose: () => void;
 }) {
   const actions = disabled ? EMPTY_ACTIONS : getActions(editor, blockKey, sourceKeys);
@@ -935,6 +958,7 @@ export function RichBlockMenuContents({ editor, blockKey, sourceKeys, disabled =
           <MenuButton disabled={!actions.down} icon={<ArrowDown size={15} />} label="Move down" onClick={() => onAction('down')} />
           <MenuButton disabled={!actions.indent} icon={<ArrowRight size={15} />} label="Indent" onClick={() => onAction('indent')} />
           <MenuButton disabled={!actions.outdent} icon={<ArrowLeft size={15} />} label="Outdent" onClick={() => onAction('outdent')} />
+          <MenuButton disabled={disabled} icon={<Copy size={15} />} label="Duplicate block" onClick={() => onAction('duplicate')} shortcut="Control+D Meta+D" />
           <MenuButton className="danger" disabled={disabled} icon={<Trash2 size={15} />} label="Delete block" onClick={() => onAction('delete')} shortcut="Delete" />
           <div className="block-background-label">Background colour</div>
           <div className="block-background-options">
@@ -964,4 +988,23 @@ export function RichBlockMenuContents({ editor, blockKey, sourceKeys, disabled =
             ))}
           </div>
   </>;
+}
+
+function copyBlockTree(node: LexicalNode): LexicalNode {
+  const copy = $copyNode(node, true);
+  if ($isElementNode(node) && $isElementNode(copy)) copy.append(...node.getChildren().map(copyBlockTree));
+  return copy;
+}
+
+export function handleDuplicateShortcut(event: KeyboardEvent, editor: LexicalEditor) {
+  if (event.isComposing || event.altKey || event.shiftKey || !(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'd') return false;
+  const selection = $getSelection();
+  if (!$isRangeSelection(selection)) return false;
+  const node = $findMatchingParent(selection.anchor.getNode(), (candidate) =>
+    $isListItemNode(candidate) && !isListWrapper(candidate)
+    || !$isListNode(candidate) && $isRootNode(candidate.getParent()));
+  if (!node) return false;
+  event.preventDefault();
+  if (!event.repeat) runMenuAction(editor, node.getKey(), 'duplicate');
+  return true;
 }
