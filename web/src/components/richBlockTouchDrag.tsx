@@ -39,7 +39,6 @@ function RichBlockTouchDrag() {
   const [editor] = useLexicalComposerContext();
   const disabled = useCellValue(disabled$);
   const [root, setRoot] = useState<HTMLElement | null>(null);
-  const [dragging, setDragging] = useState(false);
   const [menuKey, setMenuKey] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
 
@@ -126,7 +125,6 @@ function RichBlockTouchDrag() {
       pointer = null;
       active = false;
       moved = false;
-      setDragging(false);
     }
 
     function onTouchStart(event: TouchEvent) {
@@ -159,7 +157,6 @@ function RichBlockTouchDrag() {
         sourceElement?.classList.add('rich-touch-drag-source');
         root!.classList.add('rich-touch-drag-active');
         window.getSelection()?.removeAllRanges();
-        setDragging(true);
         scrollFrame = window.requestAnimationFrame(scrollWhileDragging);
       }, LONG_PRESS_MS);
     }
@@ -223,7 +220,6 @@ function RichBlockTouchDrag() {
   }, [disabled, editor, root]);
 
   return <>
-    {dragging && <div aria-live="polite" className="rich-touch-drag-status">Drag to move · release for options</div>}
     {menuKey && !disabled && createPortal(
       <div className="rich-touch-menu-backdrop" onClick={(event) => {
         if (event.target === event.currentTarget) setMenuKey(null);
