@@ -1,4 +1,6 @@
 import '@mdxeditor/editor/style.css';
+import { $isListItemNode } from '@lexical/list';
+import { $getNearestNodeFromDOMNode, getNearestEditorFromDOMNode, SKIP_DOM_SELECTION_TAG, SKIP_SCROLL_INTO_VIEW_TAG } from 'lexical';
 import { EditorView } from '@codemirror/view';
 import {
   BlockTypeSelect,
@@ -173,7 +175,10 @@ export default function RichMarkdownEditor({ markdown, blockMovementDisabled = f
     <div
       ref={shellRef}
       className="rich-markdown-editor-shell"
-      onClickCapture={(event) => openWikilink(event, event.ctrlKey || event.metaKey)}
+      onClickCapture={(event) => {
+        if (!readOnly && toggleChecklistMarker(event)) return;
+        openWikilink(event, event.ctrlKey || event.metaKey);
+      }}
       onAuxClickCapture={(event) => {
         if (event.button === 1) openWikilink(event, true);
       }}
@@ -262,12 +267,7 @@ export function preserveChecklistTextCaret(event: Pick<ReactPointerEvent, 'targe
   const item = event.target.closest<HTMLElement>('li[role="checkbox"]');
   if (!item || event.target !== item || item.getAttribute('tabindex') === null) return;
 
-  const rect = item.getBoundingClientRect();
-  const markerWidth = Number.parseFloat(getComputedStyle(item, '::before').width) || 16;
-  const clickedMarker = item.dir === 'rtl'
-    ? event.clientX >= rect.right - markerWidth && event.clientX <= rect.right
-    : event.clientX >= rect.left && event.clientX <= rect.left + markerWidth;
-  if (clickedMarker) return;
+  if (isChecklistMarker(item, event.clientX)) return;
 
   const tabIndex = item.getAttribute('tabindex')!;
   item.removeAttribute('tabindex');
@@ -276,4 +276,32 @@ export function preserveChecklistTextCaret(event: Pick<ReactPointerEvent, 'targe
       item.setAttribute('tabindex', tabIndex);
     }
   }, 0);
+}
+
+function isChecklistMarker(item: HTMLElement, clientX: number) {
+  const rect = item.getBoundingClientRect();
+  const markerWidth = Number.parseFloat(getComputedStyle(item, '::before').width) || 16;
+  return item.dir === 'rtl'
+    ? clientX >= rect.right - markerWidth && clientX <= rect.right
+    : clientX >= rect.left && clientX <= rect.left + markerWidth;
+}
+
+// Lexical's default marker click focuses the row and can scroll a previous
+// caret into view. Keep the current selection and focus for pointer toggles.
+function toggleChecklistMarker(event: ReactMouseEvent) {
+  const item = event.target;
+  if (!(item instanceof HTMLElement) || !item.matches('li[role="checkbox"]')
+    || event.button !== 0 || item.firstElementChild?.matches('ul, ol')
+    || !isChecklistMarker(item, event.clientX)) return false;
+  // Lexical already handles touch on pointerup, before the synthesized click.
+  if ('pointerType' in event.nativeEvent && event.nativeEvent.pointerType === 'touch') return false;
+  const editor = getNearestEditorFromDOMNode(item);
+  if (!editor?.isEditable()) return false;
+  event.preventDefault();
+  event.stopPropagation();
+  editor.update(() => {
+    const node = $getNearestNodeFromDOMNode(item);
+    if ($isListItemNode(node)) node.toggleChecked();
+  }, { tag: [SKIP_DOM_SELECTION_TAG, SKIP_SCROLL_INTO_VIEW_TAG] });
+  return true;
 }

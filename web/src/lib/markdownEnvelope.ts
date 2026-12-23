@@ -132,7 +132,19 @@ function splitMixedTaskLists<T extends Nodes>(node: T): T {
       || index > 0 && item.position && run.children[index - 1].position
         && item.position.start.line - run.children[index - 1].position!.end.line > 1) }));
   });
-  return { ...node, children } as T;
+  // Different bullet markers can split two task groups into separate MDAST
+  // lists. Lexical joins them with a blank line, retaining all item metadata.
+  const grouped: typeof children = [];
+  for (const child of children) {
+    const previous = grouped.at(-1);
+    if (previous?.type === 'list' && child.type === 'list' && !previous.ordered && !child.ordered
+      && previous.children.every(item => typeof item.checked === 'boolean')
+      && child.children.every(item => typeof item.checked === 'boolean')) {
+      previous.children.push(...child.children);
+      previous.spread = true;
+    } else grouped.push(child);
+  }
+  return { ...node, children: grouped } as T;
 }
 
 // Report the nearest original source node, rather than a line in the editor's

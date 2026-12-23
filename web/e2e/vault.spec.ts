@@ -466,3 +466,40 @@ for (const [label, markdown] of [['bold', '**Text**'], ['italic', '*Text*'], ['c
     });
   }
 }
+
+test('checking a task far below the caret keeps the note scrolled in place', async ({ page }) => {
+  const body = Array.from({ length: 90 }, (_, i) => '- [ ] Task ' + i).join('\n');
+  await page.route('https://www.googleapis.com/drive/v3/files/welcome?*', route => route.fulfill({ contentType: 'text/plain', body }));
+  await page.goto('/#/note/Welcome.md');
+  const tasks = page.locator('.rich-markdown-content li[role="checkbox"]');
+  let saved = false;
+  await page.route('https://www.googleapis.com/upload/drive/v3/files/welcome?*', async route => {
+    await route.fulfill({ json: { id: 'welcome', name: 'Welcome.md', modifiedTime: '2026-01-02T00:00:00Z' } });
+    saved = true;
+  });
+  await expect(tasks).toHaveCount(90);
+  await tasks.first().locator('span').first().click();
+  const scroller = page.locator('.mdxeditor-root-contenteditable');
+  const before = await scroller.evaluate(el => { el.scrollTop = el.scrollHeight; return el.scrollTop; });
+  expect(before).toBeGreaterThan(500);
+  await tasks.last().click({ position: { x: 8, y: 10 } });
+  await expect(tasks.last()).toHaveAttribute('aria-checked', 'true');
+  await expect(tasks.last()).not.toBeFocused();
+  await expect.poll(() => saved).toBe(true);
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  expect(await scroller.evaluate(el => el.scrollTop)).toBeCloseTo(before, 0);
+});
+
+for (const marker of ['*', '-']) test(`keeps separated checklists editable and preserves the gap when saved (${marker})`, async ({ page }) => {
+  let body = `* [ ] First\n* [x] Second\n\n\n${marker} [ ] Third\n${marker} [x] Fourth`;
+  await page.route('https://www.googleapis.com/drive/v3/files/welcome?*', route => route.fulfill({ contentType: 'text/plain', body }));
+  await page.route('https://www.googleapis.com/upload/drive/v3/files/welcome?*', async route => {
+    body = route.request().postData() ?? '';
+    await route.fulfill({ json: { id: 'welcome', name: 'Welcome.md', modifiedTime: '2026-01-02T00:00:00Z' } });
+  });
+  await page.goto('/#/note/Welcome.md');
+  const tasks = page.locator('.rich-markdown-content li[role="checkbox"]');
+  await expect(tasks).toHaveCount(4, { timeout: 5000 });
+  await tasks.first().click({ position: { x: 8, y: 10 } });
+  await expect.poll(() => body).toMatch(/\[x\] First\n\* \[x\] Second\n\n+\* \[ \] Third/);
+});

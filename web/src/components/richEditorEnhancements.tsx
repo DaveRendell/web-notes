@@ -44,6 +44,7 @@ import {
 } from '@lexical/react/LexicalTypeaheadMenuPlugin';
 import { useLexicalComposerContext } from '@lexical/react/LexicalComposerContext';
 import {
+  $getState, createState,
   $createTextNode,
   $createParagraphNode,
   $findMatchingParent,
@@ -131,7 +132,7 @@ export const richEditorEnhancementsPlugin = realmPlugin<RichEditorEnhancementsPa
       [addMdastExtension$]: wikiLinkFromMarkdownExtension,
       [addLexicalNode$]: [RichEmojiNode, RichImageNode],
       [addImportVisitor$]: [MdastWikiLinkVisitor, MdastEmojiVisitor, MdastImageVisitor, MdastTypedListVisitor],
-      [addExportVisitor$]: [LexicalWikiLinkVisitor, LexicalEmojiVisitor, LexicalImageVisitor, LexicalNumberedListVisitor],
+      [addExportVisitor$]: [LexicalWikiLinkVisitor, LexicalEmojiVisitor, LexicalImageVisitor, LexicalNumberedListVisitor, TaskGapVisitor],
       [addToMarkdownExtension$]: wikiLinkToMarkdownExtension,
       [addComposerChild$]: RichEditorCompletions,
       [addNestedEditorChild$]: RichEditorCompletions,
@@ -221,6 +222,23 @@ const MdastWikiLinkVisitor: MdastImportVisitor<WikiLinkMdastNode> = {
 // Markdown allows task and ordinary items in one list. Lexical stores a type
 // on the list itself, so split consecutive item types before visiting them.
 // Also retain starting numbers, which the stock visitors omit.
+// Lexical coalesces adjacent checklists. Keep the separator on the first
+// task after each blank line so toggling a checkbox preserves group boundaries.
+const taskGap = createState('taskGap', {
+  parse: (value) => typeof value === 'number' && value > 0 ? value : 0,
+  resetOnCopyNode: true,
+});
+const taskGaps = new WeakMap<object, number>();
+const TaskGapVisitor: LexicalExportVisitor<ListItemNode, import('mdast').ListItem> = {
+  priority: 200,
+  testLexicalNode: (node): node is ListItemNode => $isListItemNode(node) && $getState(node, taskGap) > 0,
+  visitLexicalNode({ lexicalNode, mdastParent, actions }) {
+    actions.nextVisitor();
+    const item = mdastParent?.children.at(-1);
+    if (item?.type === 'listItem') taskGaps.set(item, $getState(lexicalNode, taskGap));
+  },
+};
+
 const MdastTypedListVisitor: MdastImportVisitor<List> = {
   priority: 100,
   testNode: 'list',
@@ -238,7 +256,19 @@ const MdastTypedListVisitor: MdastImportVisitor<List> = {
       } else if ($isElementNode(lexicalParent)) {
         lexicalParent.append(list);
       }
-      actions.visitChildren({ ...mdastNode, children: mdastNode.children.slice(first, index) }, list);
+      const items = mdastNode.children.slice(first, index);
+      actions.visitChildren({ ...mdastNode, children: items }, list);
+      if (isTask) {
+        const rows = list.getChildren().filter(row => $isListItemNode(row) && !$isListNode(row.getFirstChild()));
+        const previousList = list.getPreviousSibling();
+        items.forEach((item, i) => {
+          const end = items[i - 1]?.position?.end.line;
+          const start = item.position?.start.line;
+          const gap = start && end ? start - end - 1
+            : i === 0 && $isListNode(previousList) && previousList.getListType() === 'check' ? 1 : 0;
+          if (gap > 0 && rows[i]) $setState(rows[i], taskGap, gap);
+        });
+      }
     }
   },
 };
@@ -359,6 +389,7 @@ const wikiLinkHandler: Handle = (node: WikiLinkMdastNode) => {
 };
 
 const wikiLinkToMarkdownExtension: ToMarkdownExtension = {
+  join: [(_left, right, parent) => parent.type === 'list' ? taskGaps.get(right) : undefined],
   handlers: {
     wikiLink: wikiLinkHandler,
     listItem(node, parent, state, info) {
